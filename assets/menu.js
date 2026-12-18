@@ -32,17 +32,88 @@ const menu=document.querySelector('.mobile-menu'),nav=document.querySelector('.s
   const links = {
     about:['Read biography','/about.html'], film:['View filmography','/filmography.html'], stolen:['Production credits','/about.html#stolen-ties'], music:['Explore music projects','/music.html'], portfolio:['View portfolio','/portfolio.html'], contact:['Contact page','/contact.html'], email:['Email Kikku Pro','mailto:talirecom@gmail.com'], whatsapp:['Open WhatsApp','https://wa.me/256755875051'], imdb:['IMDb profile','https://www.imdb.com/name/nm14219751/'], origin:['Origin of the name','/about.html#name-origin'], education:['Early life and education','/about.html#early-life'], choir:['Choir partnerships','/about.html#choirs'], marketing:['Digital marketing','/about.html#marketing'], artists:['Artist partnerships','/about.html#music-promotion'], personal:['Personal music projects','/about.html#personal-music'], profiles:['Social and professional profiles','/contact.html']
   };
+
+  /* Search the public pages themselves instead of relying only on topic keywords. */
+  const publicPages=['/about.html','/filmography.html','/music.html','/portfolio.html','/contact.html'];
+  const clean=s=>String(s||'').replace(/\s+/g,' ').trim();
+  const normalize=s=>clean(String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' '));
+  const stop=new Set('a an the and or to of in on for is are was were be been being it its he his him she her they their them i me my you your we our who what when where why how can could would should do does did tell about please give show view find me information details more know called name kikku pro uganda talire raymond'.split(' '));
+  let indexPromise, siteIndex=[], profileFields={}, pending=false;
+  function extractPage(path,doc){
+    const main=doc.querySelector('main');if(!main)return;
+    main.querySelectorAll('script,style,nav,button,svg,figure,.cover-fallback,form').forEach(el=>el.remove());
+    function add(el,title,body,kind='paragraph'){
+      title=clean(title);body=clean(body);
+      if(!body||body.length>1800)return;
+      const section=el.closest('[id]'),anchor=section&&section.id&&/^[a-zA-Z0-9_-]+$/.test(section.id)?'#'+section.id:'';
+      const href=path+anchor;
+      if(!siteIndex.some(x=>x.href===href&&x.body===body))siteIndex.push({title,body,kind,href});
+    }
+    main.querySelectorAll('dt').forEach(dt=>{const dd=dt.nextElementSibling;if(dd&&dd.tagName==='DD'){const label=clean(dt.textContent),value=clean(dd.textContent);if(path==='/about.html')profileFields[normalize(label)]=value;add(dt,label,label+': '+value,'field');}});
+    main.querySelectorAll('.music-item,.screen-card,.featured-film,.portfolio-card').forEach(el=>{const h=el.querySelector('h2,h3,h4,.music-info strong,strong');if(!h)return;const section=el.closest('section'),sectionTitle=section?.querySelector('h2')?.textContent;const body=clean(el.innerText||el.textContent);add(el,h.textContent,(sectionTitle&&path==='/music.html'?sectionTitle+' — ':'')+body,'card');});
+    main.querySelectorAll('p,li,tr').forEach(el=>{if(el.closest('.music-item,.screen-card,.featured-film,.portfolio-card,aside'))return;const section=el.closest('section,article'),heading=section?.querySelector('h1,h2,h3')?.textContent||'';let body=el.tagName==='TR'?Array.from(el.querySelectorAll('td,th')).map(x=>clean(x.textContent)).join(' — '):el.textContent;if(clean(body).length>=16)add(el,heading,body);});
+    main.querySelectorAll('.artist-grid a,.artist-card,.partner-card').forEach(el=>add(el,el.textContent,el.textContent,'card'));
+  }
+  function readSite(){
+    if(!indexPromise)indexPromise=Promise.allSettled(publicPages.map(async path=>{
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
+      try{const response=await fetch(path,{signal:controller.signal,cache:'no-cache'});if(!response.ok)return;const markup=await response.text();const doc=new DOMParser().parseFromString(markup.replace(/<img\b[^>]*>/gi,''),'text/html');extractPage(path,doc);}finally{clearTimeout(timeout);}
+    }));
+    return indexPromise;
+  }
+  function source(href){return 'source:'+href;}
+  function lookup(question){
+    const query=normalize(question),tokens=[...new Set(query.split(' ').filter(t=>t.length>1&&!stop.has(t)))];
+    if(!tokens.length)return null;
+    const phrase=tokens.join(' ');
+    const matches=siteIndex.map(item=>{
+      const title=normalize(item.title),body=normalize(item.body),words=new Set((title+' '+body).split(' '));
+      const hits=tokens.filter(t=>words.has(t)).length, exactTitle=title===phrase, exactBody=(' '+body+' ').includes(' '+phrase+' ');
+      const all=hits===tokens.length;
+      if(!all||(!exactTitle&&!exactBody&&tokens.length<2))return null;
+      if(tokens.length===1&&!exactTitle)return null;
+      let score=hits*4+(exactTitle?35:0)+(exactBody?18:0)+(item.kind==='card'?8:0)+(item.kind==='field'?5:0);
+      if(tokens.length>1&&title.includes(phrase))score+=12;
+      if(item.href.includes('#personal-life'))score+=8;
+      score-=Math.min(item.body.length/250,5);
+      return {item,score};
+    }).filter(Boolean).sort((a,b)=>b.score-a.score);
+    const best=matches[0]?.item;if(!best)return null;
+    const lines=[best.body];
+    if(best.kind==='paragraph'&&best.body.length<90){const next=matches.find(x=>x.item.href===best.href&&x.item.body!==best.body&&x.item.body.length>90&&x.item.body.length<450);if(next)lines.push(next.item.body);}
+    return {role:'assistant',text:lines.join('\n\n'),links:[source(best.href)]};
+  }
+  function profileAnswer(question){
+    const q=normalize(question);
+    const f=(key,fallback)=>profileFields[key]||fallback;
+    const answer=(text,anchor='profile')=>({role:'assistant',text,links:[source('/about.html#'+anchor)]});
+    if(/\b(nalukwago|hannah|joy)\b/.test(q)||/\b(girlfriend|fiancee|fiance|fiancees|relationship|romantic partner|wife|married)\b/.test(q)){
+      if(/\b(age|birthday|date of birth|how old|when was.*born)\b/.test(q))return answer('The website does not state Nalukwago Joy Hannah’s age or date of birth.','personal-life');
+      return answer(f('girlfriend fiancee','Nalukwago Joy Hannah')+' is listed on the official biography as Talire Raymond’s girlfriend/fiancée. The biography describes her companionship, encouragement and support as an important part of his life.','personal-life');
+    }
+    if(/\b(parents|mother and father|father and mother)\b/.test(q))return answer('His parents are '+f('mother','Mrs. Nabiryo Annet')+' and '+f('father','Mr. Basoga Musa')+'.');
+    if(/\b(nabiryo|annet|mother|mum|mom)\b/.test(q)&&!/\b(song|film|video|movie|engonzi)\b/.test(q))return answer(f('mother','Mrs. Nabiryo Annet')+' is listed as his mother.');
+    if(/\b(basoga musa|father|dad)\b/.test(q)&&!/\b(song|film|video|movie|greedy|uneducated)\b/.test(q))return answer(f('father','Mr. Basoga Musa')+' is listed as his father.');
+    if(/\b(age|birthday|date of birth|how old|when was.*born)\b/.test(q)){const dob=f('date of birth','15 March 2003');const date=new Date(dob),now=new Date();let age=now.getFullYear()-date.getFullYear();if(now.getMonth()<date.getMonth()||(now.getMonth()===date.getMonth()&&now.getDate()<date.getDate()))age--;return answer('Talire Raymond was born on '+dob+(Number.isFinite(age)?'. He is '+age+' years old.':'.'));}
+    if(/\b(birthplace|where.*born|home village|where.*from)\b/.test(q))return answer('His birthplace is '+f('birthplace','Lubanyi Village, Jinja District')+', Uganda.');
+    return null;
+  }
+
   const welcome = {role:'assistant',text:'Hello! I’m the Kikku Pro Uganda website assistant. How can I help you?',links:[]};
   let history=[welcome], draft='', timer=0, readingUntil=0, hovering=false;
   try {const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved&&Array.isArray(saved.history)&&saved.history.length&&saved.history.length<=61){history=saved.history.filter(x=>x&&['assistant','user'].includes(x.role)&&typeof x.text==='string'&&Array.isArray(x.links));if(!history.length)history=[welcome];if(typeof saved.draft==='string')draft=saved.draft.slice(0,500);}} catch {}
   function save(){try{sessionStorage.setItem(storageKey,JSON.stringify({history,draft}));}catch{}}
-  function append(item){const el=document.createElement('div');el.className='msg '+item.role;el.append(document.createTextNode(item.text));for(const key of item.links){if(!Object.prototype.hasOwnProperty.call(links,key))continue;const [label,url]=links[key];const a=document.createElement('a');a.href=url;a.textContent=label;if(url.startsWith('https:')){a.target='_blank';a.rel='noopener noreferrer';}el.append(document.createElement('br'),a);}messages.append(el);}
+  function append(item){const el=document.createElement('div');el.className='msg '+item.role;el.append(document.createTextNode(item.text));for(const key of item.links){let label,url;if(Object.prototype.hasOwnProperty.call(links,key)){[label,url]=links[key];}else if(typeof key==='string'&&key.startsWith('source:')){url=key.slice(7);if(!/^\/(?:about|filmography|music|portfolio|contact)\.html(?:#[a-zA-Z0-9_-]+)?$/.test(url))continue;label='View source on website';}else continue;const a=document.createElement('a');a.href=url;a.textContent=label;if(url.startsWith('https:')){a.target='_blank';a.rel='noopener noreferrer';}el.append(document.createElement('br'),a);}messages.append(el);}
   function suggestions(){const el=document.createElement('div');el.className='suggestions';['Who is Kikku Pro Uganda?','View film credits','Music promotion & artist management','Booking and collaborations'].forEach(q=>{const b=document.createElement('button');b.type='button';b.textContent=q;b.addEventListener('click',()=>ask(q));el.append(b);});messages.append(el);}
   function render(){messages.replaceChildren();history.forEach(append);if(history.length===1)suggestions();messages.scrollTop=messages.scrollHeight;}
-  function respond(question){
+  async function respond(question){
+    await readSite();
     const q=question.toLowerCase().replace(/[’']/g,'');
     const result=(text,...ls)=>({role:'assistant',text,links:ls});
     if(/\b(hi|hello|hey|good morning|good evening)\b/.test(q)&&q.trim().split(/\s+/).length<=3)return result('Hello! Ask me about Kikku Pro Uganda’s biography, film credits, music projects, services or contact details.','about','portfolio','contact');
+    const profile=profileAnswer(question);if(profile)return profile;
+    const found=lookup(question);
+    if(found&&!/\b(booking|hire|contact|email|whatsapp|price|cost|quote|book)\b/.test(q))return found;
     if(/stolen ties/.test(q))return result('The Stolen Ties is a 2026 Ugandan psychological thriller directed by Nsamba Seth. Kikku Pro contributed to production, writing, story editing, cinematography, film editing and music composition.','stolen','film');
     if(/booking|collaborat|hire|contact|email|whatsapp|phone|number|price|cost|quote|book\b/.test(q))return result('For bookings, creative collaborations and project enquiries, contact Kikku Pro Uganda directly at talirecom@gmail.com or on WhatsApp at +256 755 875 051. Pricing and availability can be discussed directly.','contact','email','whatsapp');
     if(/origin|meaning|why.*name|how.*name|da agent|bedbug/.test(q))return result('The name comes from the Luganda word “kiku” (bedbug). Inspired by Da Agent’s way of spelling his name, Talire added another K to make “Kikku”. “Pro” reflects production and promotion work, and “Uganda” identifies his country.','origin');
@@ -59,9 +130,9 @@ const menu=document.querySelector('.mobile-menu'),nav=document.querySelector('.s
     return result('I don’t have a reliable answer to that question in my website guide. Try asking about film, music, services or biography, or contact Kikku Pro Uganda directly.','contact');
   }
   function collapse(manual=false){clearTimeout(timer);panel.hidden=true;launch.setAttribute('aria-expanded','false');launch.setAttribute('aria-label','Open Kikku Pro Assistant');hovering=false;if(manual)launch.focus();}
-  function schedule(){clearTimeout(timer);if(panel.hidden||hovering||panel.contains(root.activeElement)||input.value.trim())return;timer=setTimeout(()=>{if(!hovering&&!panel.contains(root.activeElement)&&!input.value.trim())collapse();},Math.max(5000,readingUntil-Date.now()+5000));}
-  function open(){panel.hidden=false;launch.setAttribute('aria-expanded','true');launch.setAttribute('aria-label','Minimize Kikku Pro Assistant');input.value=draft;render();schedule();}
-  function ask(value){const q=value.trim().slice(0,500);if(!q)return;history.push({role:'user',text:q,links:[]},respond(q));if(history.length>61)history=[welcome,...history.slice(-60)];input.value='';draft='';save();render();if(panel.contains(root.activeElement))root.activeElement.blur();readingUntil=Date.now()+20000;schedule();}
+  function schedule(){clearTimeout(timer);if(panel.hidden||hovering||panel.contains(root.activeElement)||input.value.trim()||pending)return;timer=setTimeout(()=>{if(!hovering&&!panel.contains(root.activeElement)&&!input.value.trim())collapse();},Math.max(5000,readingUntil-Date.now()+5000));}
+  function open(){panel.hidden=false;launch.setAttribute('aria-expanded','true');launch.setAttribute('aria-label','Minimize Kikku Pro Assistant');input.value=draft;render();readSite();schedule();}
+  async function ask(value){const q=value.trim().slice(0,500);if(!q||pending)return;pending=true;const send=root.querySelector('.send');send.disabled=true;history.push({role:'user',text:q,links:[]});input.value='';draft='';save();render();const working=document.createElement('div');working.className='msg';working.textContent='Checking the website…';messages.append(working);messages.scrollTop=messages.scrollHeight;schedule();let reply;try{reply=await respond(q);}catch{reply={role:'assistant',text:'I couldn’t check the website right now. Please try again or use the contact page.',links:['contact']};}history.push(reply);if(history.length>61)history=[welcome,...history.slice(-60)];pending=false;send.disabled=false;save();render();if(panel.contains(root.activeElement)&&!input.value.trim())root.activeElement.blur();readingUntil=Date.now()+20000;schedule();}
   launch.addEventListener('click',()=>panel.hidden?open():collapse(true));
   root.querySelector('.close').addEventListener('click',()=>collapse(true));
   form.addEventListener('submit',e=>{e.preventDefault();ask(input.value);});
