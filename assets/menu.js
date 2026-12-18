@@ -38,9 +38,10 @@ const menu=document.querySelector('.mobile-menu'),nav=document.querySelector('.s
   const clean=s=>String(s||'').replace(/\s+/g,' ').trim();
   const normalize=s=>clean(String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' '));
   const stop=new Set('a an the and or to of in on for is are was were be been being it its he his him she her they their them i me my you your we our who what when where why how can could would should do does did tell about please give show view find me information details more know called name kikku pro uganda talire raymond'.split(' '));
-  let indexPromise, siteIndex=[], profileFields={}, pending=false;
+  let indexPromise, siteIndex=[], profileFields={}, pending=false, customAnswers=[];
   function extractPage(path,doc){
     const main=doc.querySelector('main');if(!main)return;
+    if(path==='/contact.html'){const email=main.querySelector('a.direct-card[href^="mailto:"]')?.getAttribute('href'),wa=main.querySelector('a.direct-card[href^="https://wa.me/"]')?.getAttribute('href');if(email)links.email[1]=email;if(wa)links.whatsapp[1]=wa;}
     main.querySelectorAll('script,style,nav,button,svg,figure,.cover-fallback,form').forEach(el=>el.remove());
     function add(el,title,body,kind='paragraph'){
       title=clean(title);body=clean(body);
@@ -55,9 +56,9 @@ const menu=document.querySelector('.mobile-menu'),nav=document.querySelector('.s
     main.querySelectorAll('.artist-grid a,.artist-card,.partner-card').forEach(el=>add(el,el.textContent,el.textContent,'card'));
   }
   function readSite(){
-    if(!indexPromise)indexPromise=Promise.allSettled(publicPages.map(async path=>{
+    if(!indexPromise)indexPromise=Promise.allSettled([...publicPages,'/assets/assistant-answers.json'].map(async path=>{
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
-      try{const response=await fetch(path,{signal:controller.signal,cache:'no-cache'});if(!response.ok)return;const markup=await response.text();const doc=new DOMParser().parseFromString(markup.replace(/<img\b[^>]*>/gi,''),'text/html');extractPage(path,doc);}finally{clearTimeout(timeout);}
+      try{const response=await fetch(path,{signal:controller.signal,cache:'no-cache'});if(!response.ok)return;if(path.endsWith('.json')){const items=await response.json();customAnswers=Array.isArray(items)?items.filter(x=>x&&typeof x.question==='string'&&typeof x.answer==='string'):[];return;}const markup=await response.text();const doc=new DOMParser().parseFromString(markup.replace(/<img\b[^>]*>/gi,''),'text/html');extractPage(path,doc);}finally{clearTimeout(timeout);}
     }));
     return indexPromise;
   }
@@ -103,7 +104,7 @@ const menu=document.querySelector('.mobile-menu'),nav=document.querySelector('.s
   let history=[welcome], draft='', timer=0, readingUntil=0, hovering=false;
   try {const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved&&Array.isArray(saved.history)&&saved.history.length&&saved.history.length<=61){history=saved.history.filter(x=>x&&['assistant','user'].includes(x.role)&&typeof x.text==='string'&&Array.isArray(x.links));if(!history.length)history=[welcome];if(typeof saved.draft==='string')draft=saved.draft.slice(0,500);}} catch {}
   function save(){try{sessionStorage.setItem(storageKey,JSON.stringify({history,draft}));}catch{}}
-  function append(item){const el=document.createElement('div');el.className='msg '+item.role;el.append(document.createTextNode(item.text));for(const key of item.links){let label,url;if(Object.prototype.hasOwnProperty.call(links,key)){[label,url]=links[key];}else if(typeof key==='string'&&key.startsWith('source:')){url=key.slice(7);if(!/^\/(?:about|filmography|music|portfolio|contact)\.html(?:#[a-zA-Z0-9_-]+)?$/.test(url))continue;label='View source on website';}else continue;const a=document.createElement('a');a.href=url;a.textContent=label;if(url.startsWith('https:')){a.target='_blank';a.rel='noopener noreferrer';}el.append(document.createElement('br'),a);}messages.append(el);}
+  function append(item){const el=document.createElement('div');el.className='msg '+item.role;el.append(document.createTextNode(item.text));for(const key of item.links){let label,url;if(Object.prototype.hasOwnProperty.call(links,key)){[label,url]=links[key];}else if(typeof key==='string'&&key.startsWith('source:')){url=key.slice(7);if(!/^\/(?:about|filmography|music|portfolio|contact)\.html(?:#[a-zA-Z0-9_-]+)?$/.test(url))continue;label='View source on website';}else if(typeof key==='string'&&key.startsWith('custom:')){try{const u=new URL(key.slice(7),location.origin);if(!['https:','http:','mailto:','tel:'].includes(u.protocol)||u.username||u.password)continue;url=u.href;label='More information';}catch{continue;}}else continue;const a=document.createElement('a');a.href=url;a.textContent=label;if(url.startsWith('https:')){a.target='_blank';a.rel='noopener noreferrer';}el.append(document.createElement('br'),a);}messages.append(el);}
   function suggestions(){const el=document.createElement('div');el.className='suggestions';['Who is Kikku Pro Uganda?','View film credits','Music promotion & artist management','Booking and collaborations'].forEach(q=>{const b=document.createElement('button');b.type='button';b.textContent=q;b.addEventListener('click',()=>ask(q));el.append(b);});messages.append(el);}
   function render(){messages.replaceChildren();history.forEach(append);if(history.length===1)suggestions();messages.scrollTop=messages.scrollHeight;}
   async function respond(question){
@@ -111,11 +112,12 @@ const menu=document.querySelector('.mobile-menu'),nav=document.querySelector('.s
     const q=question.toLowerCase().replace(/[’']/g,'');
     const result=(text,...ls)=>({role:'assistant',text,links:ls});
     if(/\b(hi|hello|hey|good morning|good evening)\b/.test(q)&&q.trim().split(/\s+/).length<=3)return result('Hello! Ask me about Kikku Pro Uganda’s biography, film credits, music projects, services or contact details.','about','portfolio','contact');
+    const queryNorm=' '+normalize(question)+' ';const custom=customAnswers.find(x=>x.question.split(',').map(normalize).some(k=>k.length>=2&&queryNorm.includes(' '+k+' ')));if(custom&&custom.answer.trim())return result(custom.answer.trim(),...(custom.url?['custom:'+custom.url]:[]));
     const profile=profileAnswer(question);if(profile)return profile;
     const found=lookup(question);
     if(found&&!/\b(booking|hire|contact|email|whatsapp|price|cost|quote|book)\b/.test(q))return found;
     if(/stolen ties/.test(q))return result('The Stolen Ties is a 2026 Ugandan psychological thriller directed by Nsamba Seth. Kikku Pro contributed to production, writing, story editing, cinematography, film editing and music composition.','stolen','film');
-    if(/booking|collaborat|hire|contact|email|whatsapp|phone|number|price|cost|quote|book\b/.test(q))return result('For bookings, creative collaborations and project enquiries, contact Kikku Pro Uganda directly at talirecom@gmail.com or on WhatsApp at +256 755 875 051. Pricing and availability can be discussed directly.','contact','email','whatsapp');
+    if(/booking|collaborat|hire|contact|email|whatsapp|phone|number|price|cost|quote|book\b/.test(q))return result('For bookings, creative collaborations and project enquiries, contact Kikku Pro Uganda directly through the email or WhatsApp links below. Pricing and availability can be discussed directly.','contact','email','whatsapp');
     if(/origin|meaning|why.*name|how.*name|da agent|bedbug/.test(q))return result('The name comes from the Luganda word “kiku” (bedbug). Inspired by Da Agent’s way of spelling his name, Talire added another K to make “Kikku”. “Pro” reflects production and promotion work, and “Uganda” identifies his country.','origin');
     if(/school|education|studied|study|early life|grew up/.test(q)&&!/market|digital|bricoss|choir/.test(q))return result('Talire Raymond was born in Lubanyi Village, Jinja District. His education included St. Kizito Mpala Primary School, Entebbe Secondary School, Bright Comprehensive Secondary School and Kisozi Seed Secondary School.','education');
     if(/choir|gospel|spring of hope|sacred/.test(q))return result('Kikku Pro Uganda works with Spring of Hope Choir BRICOSS and Sacred Gospel Choir BRICOSS on audiovisual production, promotion and creative media.','choir','music');
@@ -143,3 +145,6 @@ const menu=document.querySelector('.mobile-menu'),nav=document.querySelector('.s
   root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();collapse(true);}});
   window.addEventListener('pagehide',save);window.addEventListener('pageshow',()=>{if(!panel.hidden)schedule();});
 })();
+
+/* Admin entry point: GitHub permissions protect content publishing. */
+(function(){document.querySelectorAll('footer').forEach(f=>{if(f.querySelector('[data-kikku-admin]'))return;const a=document.createElement('a');a.href='/admin/';a.textContent='Admin login';a.dataset.kikkuAdmin='';a.style.cssText='display:inline-block;margin-left:18px;color:#d8b46e;font-size:12px;text-decoration:underline;text-underline-offset:3px';f.append(a);});})();
