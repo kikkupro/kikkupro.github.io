@@ -1,0 +1,35 @@
+/* Filmography — approved original-poster layout */
+.filmography-page .section{padding-block:44px 65px;border-top:0}
+.filmography-page .wrap{max-width:1280px;padding-inline:32px}
+.filmography-intro{margin:0 0 25px}
+.filmography-intro .eyebrow{margin-bottom:12px}
+.filmography-intro h1{font-size:clamp(44px,5vw,68px);margin-bottom:10px}
+.filmography-intro p{font-size:17px}
+.featured-film{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding:14px;border:1px solid #70522d;background:linear-gradient(120deg,#21180e,#17110d);align-items:center}
+.featured-art{display:block;min-width:0;aspect-ratio:1060/594;background:#100d0a}
+.featured-art img{display:block;width:100%;height:100%;object-fit:contain}
+.featured-copy{padding:13px 18px 13px 8px;min-width:0}
+.featured-copy .eyebrow{margin-bottom:14px}
+.featured-copy h2{font-size:clamp(32px,3.6vw,49px);margin-bottom:14px}
+.featured-copy p{font-size:16px;line-height:1.6;margin-bottom:13px}
+.featured-copy .featured-roles{color:var(--ink)}
+.featured-actions{display:flex;gap:20px;flex-wrap:wrap;align-items:center;margin-top:22px}
+.featured-button{color:var(--gold);border:1px solid var(--gold);display:inline-flex;align-items:center;gap:8px;padding:10px 18px;font-weight:bold;font-size:14px}
+.featured-button:hover{background:var(--gold);color:#15100a}
+.featured-actions .textlink{margin:0}
+.screen-credits{margin-top:38px;padding-top:24px;border-top:1px solid #493525}
+.screen-credits h2{font-size:clamp(30px,3.4vw,39px);margin-bottom:21px}
+.screen-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:18px;row-gap:30px}
+.screen-card{min-width:0}
+.screen-card-link{display:flex;height:100%;flex-direction:column;align-items:flex-start}
+.screen-poster{width:100%;aspect-ratio:2/3;border:1px solid #674b30;padding:3px;background:#1b1510;overflow:hidden;transition:border-color .2s,box-shadow .2s}
+.screen-poster img{display:block;width:100%;height:100%;object-fit:contain}
+.screen-card-link:hover .screen-poster,.screen-card-link:focus-visible .screen-poster{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.screen-card h3{font-family:Georgia,'Times New Roman',serif;font-weight:600;font-size:19px;line-height:1.26;margin:12px 0 6px;overflow-wrap:anywhere}
+.screen-card .screen-meta{font-size:13px;line-height:1.5;color:var(--muted)}
+.screen-card .screen-role{font-size:13px;line-height:1.5;color:var(--gold);margin:5px 0 10px}
+.screen-imdb{display:inline-block;color:var(--gold);font-size:12px;font-weight:bold;border-bottom:1px solid #8b6a3a;margin-top:auto;padding-bottom:2px}
+.screen-card-link:hover .screen-imdb{color:#f5dca1}
+@media(max-width:1020px){.screen-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.featured-film{gap:18px}.featured-copy{padding:8px}.featured-copy p{font-size:15px}}
+@media(max-width:760px){.filmography-page .wrap{padding-inline:22px}.filmography-page .section{padding-block:30px 45px}.featured-film{grid-template-columns:1fr;gap:12px;padding:10px}.featured-copy{padding:10px}.featured-copy h2{font-size:35px}.screen-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 13px}.screen-card h3{font-size:16px}.screen-card .screen-meta,.screen-card .screen-role{font-size:12px}}
+@media(max-width:500px){.screen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.featured-actions{gap:14px}.featured-copy .eyebrow{font-size:11px}}
