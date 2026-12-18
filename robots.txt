@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://kikkupro.github.io/sitemap.xml
